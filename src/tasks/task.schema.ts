@@ -5,6 +5,7 @@ import { TaskPriority, TaskStatus } from './task.enums';
 
 @Schema({
   timestamps: true,
+  optimisticConcurrency: true,
   toJSON: {
     versionKey: false,
     transform(_document, record) {

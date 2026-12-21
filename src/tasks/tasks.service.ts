@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Error as MongooseError, Model } from 'mongoose';
 import { User } from '../users/user.schema';
 import { CreateTaskDto } from './dto/create-task.dto';
+import { UpdateTaskDto } from './dto/update-task.dto';
 import { Task } from './task.schema';
 
 const taskUsers = [
@@ -39,7 +40,54 @@ export class TasksService {
   }
 
   async findOne(id: string) {
-    const task = await this.tasks.findById(id).populate(taskUsers).exec();
+    const task = await this.requireTask(id);
+    return task.populate(taskUsers);
+  }
+
+  async update(id: string, input: UpdateTaskDto) {
+    if (Object.values(input).every((value) => value === undefined)) {
+      throw new BadRequestException('Informe pelo menos um campo para atualizar.');
+    }
+
+    const task = await this.requireTask(id);
+    const { participantIds, startDate, endDate, ...fields } = input;
+    if (startDate !== undefined) {
+      task.startDate = this.parseDate(startDate);
+    }
+    if (endDate !== undefined) {
+      task.endDate = this.parseDate(endDate);
+    }
+    this.validateDateOrder(task.startDate, task.endDate);
+
+    if (participantIds !== undefined) {
+      await this.requireUsers(participantIds);
+      task.set('participants', participantIds);
+    }
+    task.set(fields);
+
+    try {
+      await task.save();
+    } catch (error) {
+      if (error instanceof MongooseError.VersionError) {
+        throw new ConflictException('A tarefa foi alterada. Consulte a versão atual antes de tentar novamente.');
+      }
+      if (error instanceof MongooseError.DocumentNotFoundError) {
+        throw new NotFoundException('Tarefa não encontrada.');
+      }
+      throw error;
+    }
+    return task.populate(taskUsers);
+  }
+
+  async remove(id: string): Promise<void> {
+    const result = await this.tasks.deleteOne({ _id: id }).exec();
+    if (result.deletedCount === 0) {
+      throw new NotFoundException('Tarefa não encontrada.');
+    }
+  }
+
+  private async requireTask(id: string) {
+    const task = await this.tasks.findById(id).exec();
     if (!task) {
       throw new NotFoundException('Tarefa não encontrada.');
     }
