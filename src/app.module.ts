@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { HealthController } from './health.controller';
+import { TasksModule } from './tasks/tasks.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -10,6 +11,7 @@ import { UsersModule } from './users/users.module';
       { serverSelectionTimeoutMS: 5000 },
     ),
     UsersModule,
+    TasksModule,
   ],
   controllers: [HealthController],
 })
